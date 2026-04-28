@@ -1,0 +1,1431 @@
+Vol.:(0123456789)
+Genetic Programming and Evolvable Machines (2025) 26:12
+https://doi.org/10.1007/s10710-025-09510-z
+Constraining genetic symbolic regression via semantic 
+backpropagation
+Maximilian Reissmann1 · Yuan Fang1 · Andrew S. H. Ooi1 · Richard D. Sandberg1
+Received: 6 September 2024 / Revised: 5 February 2025 / Accepted: 5 February 2025 /  
+Published online: 20 February 2025 
+© The Author(s) 2025
+Abstract
+Evolutionary symbolic regression approaches are powerful tools that can approxi-
+mate an explicit mapping between input features and observation for various prob-
+lems. However, ensuring that explored expressions maintain consistency with 
+domain-specific constraints remains a crucial challenge. While neural networks are 
+able to employ additional information like conservation laws to achieve more appro-
+priate and robust approximations, the potential remains unrealized within genetic 
+algorithms. This disparity is rooted in the inherent discrete randomness of recom-
+bining and mutating to generate new mapping expressions, making it challenging 
+to maintain and preserve inferred constraints or restrictions in the course of the 
+exploration. To address this limitation, we propose an approach centered on seman-
+tic backpropagation incorporated into the Gene Expression Programming (GEP), 
+which integrates domain-specific properties in a vector representation as corrective 
+feedback during the evolutionary process. By creating backward rules akin to algo-
+rithmic differentiation and leveraging pre-computed subsolutions, the mechanism 
+allows the enforcement of any constraint within an expression tree by determining 
+the misalignment and propagating desired changes back. To illustrate the effective-
+ness of constraining GEP through semantic backpropagation, we take the constraint 
+of physical dimension as an example. This framework is applied to discover physi-
+cal equations from the Feynman lectures. Results have shown not only an increased 
+likelihood of recovering the original equation but also notable robustness in the 
+presence of noisy data.
+Keywords  Gene expression programming · Semantic backpropagation · Symbolic 
+regression
+Extended author information available on the last page of the article
+	
+Genetic Programming and Evolvable Machines (2025) 26:12
+12 
+Page 2 of 31
+1  Introduction
+The ability to track, store, and access vast amounts of data, in conjunction 
+with the advent of an increasing landscape of machine learning algorithms, has 
+emerged as a promising avenue to scientific discovery [1], engineering design 
+[2], or biomedical research [3]. Here, regression approaches not only offer the 
+opportunity to explore underlying patterns but also yield the potential to elabo-
+rate data-driven models for enabling promising prediction capabilities. However, 
+a majority of existing methods often fail to achieve generalizability for out-of-
+training-distribution scenarios or struggle to capture underlying principles that 
+govern natural phenomena when attempting to map the observations [4]. These 
+issues become even more critical when the number of features increases, imply-
+ing a vast amount of possibilities to construct such a model, extending the devel-
+opment time and the model uncertainty.
+Strategies such as regularization and constraint-based approaches have been 
+developed to address the generalization gap and narrow the search space. Notably, 
+techniques relying on neural networks are more accessible for advanced regulari-
+zation due to their internal continuous weight representation and their differentia-
+tion mechanism [5, 6]. While these approaches have gained significant traction, 
+there have been only a few attempts within the field of evolutionary computation. 
+Nevertheless, evolutionary approaches, such as Genetic Programming (GP)[7] 
+or Gene Expression Programming (GEP) [8], can handle non-smooth optimiza-
+tion problems and navigate high-dimensional, non-convex error surfaces, making 
+them very versatile and applicable on a wide range of diverse problems. Here, 
+strategies mitigating the effect of an increasing search space can be pointed to 
+methods enforcing constraints [9], such as strict typing [10] or grammar-based 
+construction [11, 12], exist. More recently, success was achieved by employing 
+regularization utilizing domain-specific properties to modify the loss function 
+[13, 14].
+Still, regularization alone has key limitations, e.g., requiring case-dependent 
+manual tuning of regularization parameters [15] and potentially extending explo-
+ration time by suppressing promising candidate solutions in early iterations [13]. 
+On the other hand, methods like strongly typed [16] or grammar-guided [17] GP 
+necessitate substantial modifications to genetic operators [18] while suffering 
+from low population diversity due to the initialization procedure [19]. Moreover, 
+these approaches demonstrate weaker performance compared to other methods 
+[20].
+Strategies aiming to infer sub-solutions with a more heuristic approach, such 
+as semantic backpropagation [21], exist but are currently only featuring as a 
+search operator on the regression target.
+To address this shortcoming, we propose integrating semantic backpropagation 
+within GEP. The study introduces a methodology for formulating and employ-
+ing constraints derived from the relationship between inputs and outputs, mapped 
+into a continuous space. Based on that formulation, a metric and the backpropaga-
+tion mechanism can be utilized to infer the desired changes within the candidate 
+Genetic Programming and Evolvable Machines (2025) 26:12	
+Page 3 of 31 
+12
+solution. A case study by enforcing dimensional homogeneity of physical units is 
+provided to exemplify the formulation of constraints and the application of back-
+propagation. By conducting a commonly utilized benchmark for symbolic regres-
+sion (SRBench [20]) that, in comparison to other approaches, we demonstrate the 
+framework’s capability to enforce and maintain a constraint, limiting the number 
+of possible combinations and, therefore, restricting the search space.
+The study begins with a brief overview of related work. In Sect. 3, we describe 
+the methodology of incorporating physical knowledge, explaining the details of the 
+synergy between the semantic backpropagation and the physical constraints, as well 
+as the details of the algorithmic integration. Thereafter, Sect. 4 presents the experi-
+mental setup, the employed metrics, and the test scenarios performed, followed by 
+a discussion of the results. The last section concludes this work and outlines future 
+work.
+2  Related work
+This section starts by defining the relevant terminology and further examines the 
+current state of symbolic regression methodologies, focusing on evolutionary meth-
+ods. Subsequently, we outline methodologies that incorporate domain-specific 
+knowledge into optimization processes.
+2.1  Symbolic regression
+Assuming a regression task is given through a data set consisting of input features 
+{x0, … , xn} = X and a target value y , where we seek to find a mapping function ̂f 
+so that ̂f(X) ≈y . Employing symbolic regression restricts the model formulation 
+̂f to be an algebraic equation composed of various functions gk from a pre-defined 
+function space Ω , combining a subset of X and various floating-point numbers or 
+constants. Compared to regression methods relying on neural network architectures, 
+the symbolic ones emphasize their advantage according to interpretability and better 
+generalizability [4].
+However, these methods come with their challenges, as the problem of identify-
+ing an appropriate matching function has been proven to be NP-Hard (nondetermin-
+istic polynomial time) [22]. This implies that assuming P ≠NP , whereby P signifies 
+the problems solvable in polynomial time, no algorithm exists to solve all instances 
+in polynomial time of this problem.
+Currently, the field of symbolic regression is still primarily dominated by meta-
+heuristic approaches like genetic algorithms [7, 23–30]. Here, the direction for the 
+optimization finds its role model within biological evolution. A randomly initialized 
+start population, representing a set of different equations, is optimized over many 
+generations. An assessment based on an error metric takes place in each genera-
+tion, preceding the application of various modifications of the candidate solutions. 
+Building upon Koza’s research [7], subsequent studies have implemented different 
+	
+Genetic Programming and Evolvable Machines (2025) 26:12
+12 
+Page 4 of 31
+techniques to enhance the efficiency of the exploration. These include specialized 
+encoding schemes, predefined assumptions, more effective genetic search operators 
+[21, 31], and strategies for parallel processing and optimized hardware utilization 
+[32]. Despite these improvements, the poor scaling to larger problems, low search 
+efficiency, and unpredictable convergence remain significant issues [33].
+Techniques developed in recent years, like the equation learner (EQL) [34] and 
+the Deep Symbolic Regression (DSR) Framework [35], aim to improve the search 
+efficiency and suggest a more systematic procedure by using a neural network, 
+hence driving the exploration through gradient information. The previously men-
+tioned approach integrates mathematical operators into a classical neural network 
+forward pass and employs gradient descent. In contrast, DSR utilizes reinforcement 
+learning, a risk-seeking policy, to refine the prediction of a more appropriate equa-
+tion. Notably, while first-order optimization methods demonstrate proficiency in 
+local search regions, they might end up with a sub-optimal solution. In further stud-
+ies, this challenge has motivated the development of hybrid methods using the prop-
+erties of meta-heuristics as well as the guided feedback from a gradient, for instance, 
+the neural guided genetic programming [36] or the reinforcement GEP[8].
+Yet, the problem of excessive convergence time due to the large number of itera-
+tions required to infer a sufficient solution that fits the data remains. Here, the advent 
+of large language models shifts the focus from an intensive search process to the 
+training of parameter-intensive neural networks. Particularly, approaches like [33, 
+37–40] demonstrate that learning a large sample set of equations with their cor-
+responding input- and output spaces allows a close inference, at least for the spa-
+tial dimension that has been seen during the training. Furthermore, they also try to 
+approximate numerical constants using a second-order optimization. For example, 
+the End-to-End Symbolic regression proposed by Kamienny et al. [33] demonstrated 
+on the Feynman data set included within the SRBench [20] that for reaching a com-
+parable result of the R2-score, the inference time is around 100 times smaller com-
+pared to the evolutionary GP-Gomea [29]. Nevertheless, these approaches become 
+less accurate in the next token prediction when the feature space increases, necessi-
+tating enhanced decoding methods [41], which also increases the risk of an extended 
+exploration time and results in further considerations on mitigating or restricting the 
+search space. Moreover, recent transformer-based approaches for symbolic regres-
+sion face limitations, mainly when dealing with out-of-distribution datasets [41].
+2.2  Consideration of a dimensional constraint
+In case X is recorded by observing a physical system, each feature xi represents a 
+physical quantity having a dimension 휙i . For instance, when attempting to deter-
+mine a velocity, a feature x1 might represent a distance with dimension 휙1 = [m] 
+(meters) while another feature x2 could be time, having dimension 휙2 = [s] (sec-
+onds). Hence, the target can be derived as the composition of 휙1 and 휙2 signifying 
+velocity ( v = x1∕x2 ) with dimension [m∕s] . A comprehensive explanation of such 
+dimensional compositions is provided in Appendix A. This extends the initial given 
+target for ̂f(X) ≈y , to also satisfy dimensional homogeneity 휙f = 휙y . Imposing 
+Genetic Programming and Evolvable Machines (2025) 26:12	
+Page 5 of 31 
+12
+such an additional constraint reduces the number of valid combinations between 
+functions and features, implying a restriction on the search space. In the subsequent 
+study, we refer to a candidate solution as invalid if 휙f ≠휙y . A common first step in 
+analyzing a data set involves techniques like normalization or non-dimensionaliza-
+tion of each feature. This process standardizes the range of the quantities within the 
+data set and ensures that the contributions to the final result are comparable. Regard-
+less, in a significant portion of scientific equations, the input features are assigned 
+physical dimensions, representing real-world quantities. The dimensions provide 
+insight into how the quantities are linked to the given solution. However, most of 
+the aforementioned approaches emphasize minimizing a numerical loss between the 
+prediction of the generated function and the target values or trying to achieve a less 
+complex equation regarding the function composition. With this idea in mind, some 
+approaches started incorporating the homogeneity of the physical dimensions as a 
+constraint to restrict the feature space and enable a more consistent representation of 
+possible solutions.
+The study of Udrescu and Tegmark [42] and the subsequent enhanced version 
+[43] describes a framework, referred to as AI Feynman, where the dimensional anal-
+ysis marks the initial step. A mechanism determines new variables before proceed-
+ing to subsequent stages, ensuring a proper scaling of the physical quantities (non-
+dimensionalization). In a further study, Bakarji et al. [44] proposed three methods, 
+all relying on the Buckingham-Pi theorem [45] - a principle utilized in engineer-
+ing science facilitating the identification of appropriate combinations of considered 
+quantities for non-dimensionalization. Before employing Brunton et al.’s proposed 
+approach [1], the author implemented the dimensions as a constraint on the opti-
+mization, specifically as a bias prescribing the construction of the first layer of a 
+neural network (BuckiNet). Tenachi et al. [46] extended the DSR approach [35] to 
+a physical, symbolic optimization to take the physical dimensions of the data set 
+into account. Here, the constraint is given upfront and acts in the way of a gram-
+mar-guided construction rule during the sampling. The authors demonstrate that 
+this improves the rate of finding the baseline solution by approximately a factor of 
+three compared to the original DSR. Particularly in the field of evolutionary meth-
+ods, Matcheva et  al. [47] demonstrated that initial restrictions through a dimen-
+sional analysis provide robust analytical models. Grundner et al. [14] incorporate the 
+information about dimensionalized quantities utilizing an implementation referred 
+to as PySR [25] to extract more coherent and robust models within the domain of 
+astrophysics. Within that implementation, the dimensional consistency is enforced 
+by adding a penalty on top of the regression loss. Further examples, particularly 
+utilizing GEP, are proposed by [13] and [48] conducting function approximation 
+within the domain of fluid mechanics. While the first proposed method by Bleh et al. 
+[13] discards invalid solutions, reducing the exploration capabilities, Ma et al. [48] 
+expands the search until the best expression meets the dimensional homogeneity, 
+which further increases the time.
+These observations from the literature strongly support the assumption that 
+dimensional information can guide the exploration of metaheuristics and lead to 
+more precise and robust approximations. Consequently, our approach seeks to 
+establish dimensional homogeneity through a heuristic correction. To the authors’ 
+	
+Genetic Programming and Evolvable Machines (2025) 26:12
+12 
+Page 6 of 31
+knowledge, no prior study has specifically explored the application of semantic 
+backpropagation to physical constraints, and in particular physical dimensions, nor 
+its effects on exploratory processes. Furthermore, the concept has not been adapted 
+to the methodology of the GEP to date. Therefore, we integrate semantic backpropa-
+gation into GEP to enforce the physical unit constraints during the generation of 
+physical equations. The performance of this proposed algorithm will be compared to 
+other approaches mentioned above.
+3  Methodology
+This section starts with a brief overview of the GEP approach and the applied 
+genetic operators. While alternative evolutionary methods exist, GEP was chosen 
+for its efficient handling of complex expressions through genotype-phenotype sepa-
+ration, and due to more robust performance compared to GP [49, 50]. By pointing 
+out changes in the underlying representation of the expression (genotype) caused 
+by modifications through the evolutionary process, we can identify issues that need 
+to be addressed to take constraints into account without restricting the exploration 
+capability. Subsequently, we introduce a representation, providing a continuous 
+description of feature properties. This representation is derived from the concrete 
+example involving physical dimensions, enabling the application of a distance met-
+ric. The last part of the section introduces the concept of semantic backpropagation 
+and proposes the algorithmic changes incorporated into the evolutionary method.
+3.1  Preliminaries
+The methodology of the GEP can be depicted as a particular variant of Genetic 
+Programming [28, 51], whereby the most significant adjustment is characterized 
+through a decoupling of the geno- and phenotype. Here, the former consists of a 
+linear sequence with a fixed size ( 2n + 1 ). The sequence follows the construction 
+rule such that the first n-positions, known as the head, may contain both terminal 
+symbols (variables & constants such as x1, … xn ) and non-terminal symbols (func-
+tions & operators such as +, −, ×, ... ), while the remaining n + 1 , the tail, exclu-
+sively includes terminals. We construct the phenotype as an expression tree by 
+decoding the sequence from left to right. For instance, with a head length of two 
+and a genotype of [×, ×, 1, q, E] , the phenotype can be determined as illustrated in 
+Fig. 1a, whereby the part responsible for constructing the expression is also anointed 
+as Karva expression (K-expression). The K-expression, a linear string, serves as an 
+intermediate representation that bridges the genotype and phenotype, containing 
+only the active symbols that contribute to the expression tree’s construction. This 
+linear structure and the decoding mechanism facilitate tracing and the capability of 
+systematic manipulation of the genetic material while preserving structural integ-
+rity, which is fundamental to our methodological approach. An overview of the enti-
+ties employed in the GEP is provided in the Appendix B; for additional details, the 
+reader is referred to [28]. The optimization is performed by assessing samples of 
+Genetic Programming and Evolvable Machines (2025) 26:12	
+Page 7 of 31 
+12
+randomly generated expressions (population) and evolving their genotypes by apply-
+ing different canonical genetic operators, including mutation or crossover. This pro-
+cedure is repeated over many iterations (generations) until a stop criterion is met.
+While the static definition of the sequence ensures algebraic validity for the usage 
+of the terminals and non-terminals, it does not take into account the other consist-
+ency requirements, like the example of the physical dimensional homogeneity. Fur-
+thermore, the genetic operators not only facilitate exploration, but they also carry 
+the risk of eliminating viable sub-solutions [51], affecting an underlying system that 
+tries to achieve consistency.
+Referring to the previous example [×, ×, 1, q, E] and assigning the corresponding 
+physical dimension to each symbol, the evaluation of the tree in Fig. 1a yields a 
+correct solution. In detail, E represents the electrical field through [V∕m] (Volt per 
+meter), q the electric charge given in [C] (Coulomb) and the value one is dimension-
+less. Here, the application of the mutation operator leads to a tree with the structure 
+depicted in Fig. 1b, which does not align with the expected physical quantity and 
+may be rejected by a constraint despite being possibly close to a ground truth solu-
+tion. Furthermore, by applying the full range of genetic operators proposed by Fer-
+eirra [28], the probability of such violations would increase.
+3.2  Structural homogeneity
+While the majority of regression techniques often focus on a loss value [28–30, 
+33, 37, 40, 41], pointing to the numerical magnitude produced by the mathemati-
+cal model, formulas, and procedures from areas such as physics [52], chemistry 
+[53] or biology [54] suggest that the structural validity of a model can provide 
+crucial insights. This structure, grounded in scientific principles, not only allows 
+the derivation of the proportion for the contribution of possible input features but 
+also imposes constraints on the possible configurations of the solution. To lever-
+age the information, a mapping is required, satisfying properties such as order 
+and continuity to employ a distance metric, which is able to guide the explora-
+tion. Here, a link to a more general approach can be developed by utilizing some 
+key concepts of the expression tree and abstracting it as a graph G = (V, Eg) 
+Fig. 1   Expression tree built up in pre-order presenting the impact of a mutation operation (indicated by 
+the dashed line), altering the expression from the tree given in a to the one represented in b. Here, the 
+equation sought represents the description of the electric force, given the electric field (E) and the elec-
+tric charge (q). Integrating the physical dimension into the evaluation, the resulting tree, particularly the 
+operation 1 + q , leads to a violation
+	
+Genetic Programming and Evolvable Machines (2025) 26:12
+12 
+Page 8 of 31
+(connected graph without cycles) [55], where V defines a set of vertices, also 
+referred to as nodes, connected by the edges Eg . To further specify certain prop-
+erties, techniques such as graph neural networks [56] assign particular features 
+represented as a continuous feature vector akin to [53, 54]. Through defined func-
+tions corresponding to the transitional properties of the nodes, the feature vectors 
+can be aggregated. Subsequently, an error metric can be employed to determine 
+the distance between the output and an expected value. Minimizing that discrep-
+ancy necessitates a change within the graph. Since we define a constraint, such as 
+the feature vectors are constant according to the source nodes, the change directly 
+affects a node or a segment.
+Throughout various domains, such a feature vector can be developed, for 
+instance, representing the orbital states of the valence configuration when deal-
+ing with chemical reactions [53] or language model extracted protein sequences 
+within a biomedical area [54]. For the example investigated within this study, we 
+demonstrate the feature mapping as well as the definition of the function utilized 
+for the aggregation on the physical dimension, particularly the international sys-
+tem of the physical basis units (SI-unit System).
+This approach provides a unique system for standardizing measurements and 
+making their values comparable across different domains [57]. It consists of 
+seven fundamental units, each representing a specific physical dimension: mass 
+(kilogram - [kg] ), length (meter - [m] ), time (second - [s] ), temperature (Kelvin - 
+[K] ), current (Ampere - [A] ), quantity (mole - [mol] ), and luminous intensity (can-
+dela - [cd] ). Their composition via mathematical operators leads to more complex 
+representations of a physical quantity. According to the application for exist-
+ing optimization frameworks, packages available can be found within the PySR 
+implementation [25] or provided through SciPy [58].
+Similar to Bleh et al. [13], we utilize a system based on a vector representa-
+tion. This is not only due to its simplicity but also because it provides an essential 
+part of establishing a distance metric concerning the semantic backpropagation 
+methodology. As done in the software OpenFOAM [59], the information is pro-
+jected into a one-hot encoded vector with a length of seven, whereby each posi-
+tion corresponds to one of these dimensions.
+Based on that representation, more complex relations can be created by 
+increasing or decreasing the number at each position. Referring to the example 
+given in Fig 1a, where Coulomb’s law is expressed as the product of the electric 
+charge (q) and the electric field (E), the dimension can be calculated as demon-
+strated in Fig. 2. Figure 2a signifies the dimension for E. The operations for the 
+dimensions related to the multiplication of the features lead to the addition yield-
+ing the corresponding unit ([kg ⋅m ⋅s−3 ⋅A−1 ] ⟹ [ V/m]). Figure 2b depicts the 
+representation for q, obtained from ([s ⋅A ] ⟹ [ C]). Finally, Fig. 2c illustrates 
+how the mathematical operation of the two quantities induces a force, which is 
+represented by its physical dimension ([kg ⋅m ⋅s−2 ] ⟹ [ N]).
+Given that the mathematical operator on the particular symbol does not satisfy 
+the evaluation of the physical dimensions, we define a set of rules for performing 
+the assessment. Here, Table 1 lists the transformation for the standard functions 
+Genetic Programming and Evolvable Machines (2025) 26:12	
+Page 9 of 31 
+12
+employed within the utilized framework. The letters a and b signify two arbi-
+trary physical quantities with their corresponding [⋅] dimensional representation. 
+Applying addition or subtraction requires that both values correspond to the same 
+physical dimension. We can employ arithmetic functions as depicted in Table 1 
+for the additional operators. Particularly, the forward operations are related to the 
+Fig. 2   Representation and composition of different physical dimensions based on the basis units. Here, a 
+depicts the dimension of the electrical field E and b the electrical charge q. The employed operation on 
+the two quantities results in a force, which can be described by the composition in c 
+Table 1   Physical dimension transformation rules for evaluating expression in both forward and backward 
+directions
+휙c represents the resulting physical dimension, while 휙a and 휙b mark the inputs
+Operator
+Forward
+Backward
+Comment
+rule
+rule
+c = a + b
+휙c ∶= 휙a = 휙b
+휙a ∶= 휙c
+Entries of a and b needs to be
+휙b ∶= 휙c
+the same on every position
+c = a −b
+휙c ∶= 휙a = 휙b
+휙a ∶= 휙c
+ref. ’+’ operation
+휙b ∶= 휙c
+the same on every position
+c = a ∗b
+휙c ∶= 휙a + 휙b
+ref. appendix
+Pointwise addition
+c = a∕b
+휙c ∶= 휙a −휙b
+ref. appendix
+Pointwise subtraction
+c = an
+휙c ∶= n ∗휙a
+휙a ∶= 휙c∕n
+Dimension is multiplied by n
+c =
+√
+a
+휙c ∶= 휙a∕2
+휙a ∶= 2 ∗휙c
+Dimension is divided by two
+c = sin(a);c = cos(a);..
+휙c ∶= 0 ∗휙a
+휙a ∶= 0 ∗휙c
+Result becomes dimensionless
+Input needs to be dimensionless
+c = log(a);c = exp(a);..
+휙c ∶= 0 ∗휙a
+휙a ∶= 0 ∗휙c
+Result is dimensionless
+Input needs to be dimensionless
+	
+Genetic Programming and Evolvable Machines (2025) 26:12
+12 
+Page 10 of 31
+evaluation path from the input to the output, and the backward one describes the 
+utilization from the output to the inputs.
+3.3  Semantic backpropagation
+As indicated in Fig. 1, the application of genetic operators needs to be encapsulated 
+within a mechanism that verifies dimensional homogeneity and corrects any detected 
+discrepancies. Besides those mentioned above and grammar-guided approaches 
+like [46, 60, 61], methods that take intermediate states and program semantics into 
+account exist. Here, semantic backpropagation, introduced by Pawlak et al. [21] and 
+applied to the field of genetic programming [29], provides a technique on how to 
+manipulate the expression according to a particular purpose, referred to the desired 
+semantics. Expressions are typically evaluated using a hierarchical computational 
+graph depicted as a tree, which can be decomposed into sub-trees ̂f(x) = ̂f2(̂f1(x), x) . 
+Traversing from the leaves upward, each node contributes an intermediate result, 
+enabling the tracing of the performed executions and relating them to the output. 
+Sub-trees yielding identical results demonstrate shared semantics, which can sim-
+plify expressions without losing their semantic value. Moreover, semantic back-
+propagation assumes that the desired semantics for a function ̂f can be achieved 
+by retaining the structure of ̂f and adapting iteratively the inner functions ̂f2 and ̂f1 
+through heuristic inversion [62]. A lookup into a library can be performed at each 
+node to determine whether the sub-tree can be replaced by a composition meeting 
+the desired semantics, similar to the rule application for algorithmic differentiation 
+[63]. The library can be established either in advance, based on the features and a 
+maximum tree height, or dynamically within the course of the exploration.
+Figure  3 depicts an approximation ̂f  close to the equation that calculates 
+the center of gravity depending on two different masses ( m1, m2 ) and their cor-
+responding position ( r1, r2 ). The desired semantics ( 𝜙̂f ), here provided through 
+the vector representation of the physical dimension, are given with the problem 
+Fig. 3   Expression tree built up in pre-order presenting an example approximation for exploring the equa-
+tion that calculates the center of gravity. The blue boxes illustrate the vector presentations of the desired 
+physical dimension, while the red boxes present the calculated units. Starting from a and following the 
+red arrows towards the output, the dimension can be evaluated. A misalignment b initiates a process, 
+propagating residual information to the underlying sub-trees (blue arrows), where changes are enforced, 
+here at c (Color figure online)
+Genetic Programming and Evolvable Machines (2025) 26:12	
+Page 11 of 31 
+12
+that requires to be solved. While the expected output ought to be a ‘length’, the 
+evaluation by executing the forward path (red arrows) leads to an invalid dimen-
+sion (red box at b.)). Instead of discarding the whole expression like in [13], that 
+information, according to the misalignment, is utilized to modify the expression. 
+After quantifying the distance, the backpropagation process is initiated (b.)). The 
+first node encountered signifies a divide operator that splits ̂f  into ̂f1 and ̂f2 . In the 
+subsequent layer, the intermediate states 𝜙̂f1 and 𝜙̂f2 are analyzed along with the 
+algebraic rules defined in Table 1, whereby backward signifies the direction from 
+the output to the input. As 𝜙̂f2 is undefined, caused by a violation of the desired 
+constraint, here an underlying mismatch of the dimension, the residual for fur-
+ther propagation is calculated by: −[?, ?, ?, ?, … ] = [0, 1, 0, 0 … ] −[1, 1, 0, 0, … ] , 
+resulting in [1, 0, 0, 0, … ] as desired semantic for 𝜙̂f2 . This procedure is repeated 
+in the subsequent subtree, where the misalignment can be pointed to the applica-
+tion of the addition function to m0 ( [1, 0, 0, 0, … ] ) and an arbitrary constant c0 
+( [0, 0, 0, 0, … ] ), resulting in a substitution of an equivalent symbol.
+The example outlines the particular algorithmic traits necessary to incorporate 
+the concept into GEP. These mechanisms encompass establishing a library con-
+taining different semantics, selecting an appropriate distance metric, identifying 
+the genetic entity to which the corrections are applied, and establishing rules to 
+guide information propagation to subsequent branches: 
+1.	 Library of Semantics: The library can be described mathematically as a multi-
+set partition ( S ) of the union of the terminal and the non-terminal symbol set, 
+where each element ( Si ∈S ) satisfies defined conditions. These include that Si can 
+be transformed into a constant or an algebraic equation, yielding a valid physi-
+cal dimension 휙 , and does meet the restriction according to the element count 
+( ∀i ∈{1, … , |S|}, |Si| ≤ head length), analogous to the maximum tree depth in 
+GP [21, 29]. Utilizing 휙 and |Si| , this can transform S into a hash table structure 
+whereby the key, defined by these quantities, is assigned to a list containing multi-
+sets ( key𝜙,|Si| →̂f0, … , ̂fi ). During the runtime, the substitution procedure fetches 
+an entry based on the key and randomly selects an entry from the obtained list.
+2.	 Distance Metric: This measure indicates how close the semantics of ̂f  and f are, 
+and it further provides a value to fetch the closest candidate from the library. 
+Within this study, the measure d휙 applied for determining the distance between 
+two vector representations 휙a and 휙b is given by the Euclidean distance (element-
+wise): 
+3.	 Adaptable entities: A core aspect of GEP’s internal mechanisms is that all genetic 
+operators are employed on the genotype representation only. To ensure dimen-
+sional homogeneity through phenotype evaluation, changes inferred via semantic 
+backpropagation are applied to the K-expression. The overall gene length con-
+strains the maximum length of any particular replacement. While GP relies on 
+techniques like ‘Random Desired Operator’ (RDO) or ‘Approximately Geometric 
+(1)
+d휙(휙a, 휙b) = 1
+7
+∑((휙a −휙b)2) .
+	
+Genetic Programming and Evolvable Machines (2025) 26:12
+12 
+Page 12 of 31
+Semantic Crossover’ (AGX) [64], which randomly selects a node, the introduced 
+operator follows the expression tree in a systematic traversing order. Specifically, 
+it determines the potential replacement of a sub-tree according to the desired 
+semantics, leveraging the existing database.
+4.	 Backpropagation rules: Traversing through the expression, at each node, a deci-
+sion is required on how to split the information to propagate further or enforce a 
+change based on a matching library entry. Here, some ideas derived from algo-
+rithmic differentiation are utilized [63]. Next to the standard forward execution, 
+we define a backward pass, enabling the capability to delegate residuals to the 
+intermediate states. This residual contains a fraction of the backpropagated vector 
+and is calculated by a defined backward rule (ref. Table 1).
+Due to the inherent nature of heuristic approaches, the correction process may not 
+achieve the expected dimensional homogeneity. This scenario could arise if, for 
+instance, the problem is not fully described in terms of the features, the library 
+does not contain a suitable candidate, or the parameter selected for the GEP is 
+insufficient to create an equation appropriate for the problem. Apart from an 
+adjustment of the hyperparameters, a regularization in the form of a loss penalty 
+similar to [14, 44] or the formulation of a further objective can be introduced to 
+guide the exploration:
+Here, L signifies an arbitrary loss function, ̂f an equation approximated by the GEP, 
+and the variable 휆 controls the magnitude of the penalty term, defining the magni-
+tude of how the dimensional homogeneity influences the search.
+The subsequent algorithm (ref. 1) summarizes the detailed steps undertaken 
+to preserve dimensional homogeneity. Here, we utilize the pre-computed library 
+( L ) to perform the correction for a population ( P ). The objective is to ensure that 
+the corrected candidates show a high probability of matching the physical dimen-
+sion of the target f, within a small tolerance 휖 . The ‘propagate_change’ function 
+recursively attempts to correct sub-trees according to the inserted dimension. 
+The function initializes by setting the homogeneity variable to false, indicating 
+that the dimensional consistency condition is not yet satisfied. This is followed 
+by evaluating whether the dimension of the inserted expression 휙g already satis-
+fies the target dimension 휙t (Line 3 - Algorithm 1). If this condition is met, the 
+function terminates and returns true, bypassing subsequent ‘else’ branches. Oth-
+erwise, the algorithm proceeds by retrieving the left child node of g ( gl ) and com-
+puting its corresponding target dimension ( 휙tl ) based on the arithmetic operation 
+rule associated with g (Line 7 - Algorithm 1). When the dimension of ( gl ) devi-
+ates from 휙tl , the algorithm attempts to fetch an appropriate replacement from the 
+library L (Line 12 - Algorithm 1) before propagating the dimensional correction 
+to the underlying child nodes of ( gl ). Upon reaching a termination criterion for 
+( gl ), the function applies an identical sequence of operations to the right child 
+node of g. To mitigate the disruptive effects of genetic operators on dimensional 
+(2)
+̂L(Y, X, ̂f) = (L(Y, ̂f(X)) + 𝜆⋅d𝜙(𝜙Y, 𝜙̂f(X))) .
+Genetic Programming and Evolvable Machines (2025) 26:12	
+Page 13 of 31 
+12
+homogeneity, the correction process is implemented before evaluation takes 
+place, using several attempts for the correction. 
+Algorithm 1   Perform Semantic Backpropagation for Dimensional Correction
+	
+Genetic Programming and Evolvable Machines (2025) 26:12
+12 
+Page 14 of 31
+4  Results and discussion
+In the subsequent section, we quantify and discuss the influence of dimensional 
+homogeneity on the performance of genetic exploration. We provide a brief over-
+view of the employed benchmark, the adapted parametrization of the GEP imple-
+mentation, and the utilized error metrics. Subsequently, we first compare the influ-
+ence of the proposed extension on the GEP within a small test environment to 
+evaluate its effects by focusing on error distribution and functional complexity. 
+Here, the term small refers to a limitation of epochs and the population size. In a 
+subsequent consideration, we then employ the configuration yielding the highest 
+performance and compare it against different approaches from the literature using 
+a more competitive amount of candidate solutions and a larger population size. The 
+hardware utilized was a 32-core server (CPU-AMD-3.6GHz).
+4.1  Benchmark
+To evaluate the performance of the proposed extension, we utilize a benchmark 
+for symbolic regression established by La Cava et al. [20], referred to as SRBench. 
+The benchmark provides the results of various state-of-the-art methods such as GP-
+Gomea [29], AI-Feynman, or the DSR approach conducted on different datasets. 
+Table 2 lists the approaches from the set. The repository comprises 252 datasets 
+with equations from the Feynman Symbolic Regression Database (Feynman Lec-
+tures on Physics [52]), the Strogaz repository, and several real-world data sets out-
+lined as Black-Box-Problems. The datasets are categorized into different difficulty 
+levels, referred to as ‘easy,’ ‘medium’, or ‘hard’. Additionally, the SRBench suggests 
+a set of rules and assessment criteria according to the comparability. The incorpo-
+rated rules are an upper limit of evaluations ( 106 ), the maximum time, the number 
+of independent trials, and the consideration of the train and test split for the par-
+ticular cases. Following the benchmark guidelines, we conducted approximately 100 
+instances from the Feynman dataset across ten independent trials. For each trial, we 
+randomly shuffled and split a total of 10,000 data points into training and test sets, 
+using a 0.75/0.25 ratio, respectively. The maximum number of candidate evaluations 
+during the exploration is set to the mentioned upper bound. To facilitate dimensional 
+analysis, the benchmark cases were extended with a dictionary providing the dimen-
+sion information for each symbol within each equation.
+We also consider different levels of noise sampled from a normal distribution uti-
+lizing the root mean square value and add it to the target [20]:
+Here, 훾 takes the values {0.001, 0.01, 0.1} , evaluating how well the method performs 
+under different levels of uncertainty.
+(3)
+̃yi = yi + 𝜂| 𝜂∼N
+(
+0, 𝛾
+√
+1
+N
+∑
+y2
+)
+.
+Genetic Programming and Evolvable Machines (2025) 26:12	
+Page 15 of 31 
+12
+The assessment takes place by using the suggested criteria, which includes the R2
+-score (elaborated on the validation set):
+This criterion describes how well the model predictions explain a portion of the var-
+iance in the dependent variables of the data set, whereby a value of one indicates a 
+perfect fit, and zero or less suggests inadequate explanatory capabilities. Addition-
+ally, performance measurements include the average complexity of the approxi-
+mation, the run time, and the accuracy with respect to the ground truth symbolic 
+expression. The complexity measure in this context is quantified by counting the 
+mathematical symbols ( 휁 ) in the simplified equation. For such a simplified expres-
+sion (G), this can be defined as:
+where ‖ ⋅‖ denotes the cardinality of the multiset containing elements 휁 that belong 
+to the union of terminal ( T  ) and non-terminal symbols ( F ). In the subsequent inves-
+tigation, we employ the ‘Symbolics.jl’ library [65] instead of ‘SymPy’ [66]. In terms 
+of accuracy, given an approximation ̂f(x, ̂𝜃) expressed as functional compositions 
+using the features xn and the explored coefficients ̂𝜃 , symbolic accuracy ( ||f −̂f||Ψ ) 
+can be calculated as follows [20]:
+Averaging the occurrence of ||f −̂f||Ψ over the number of tests then expresses the 
+rate of how often the algorithm could find the true equation (symbolic solution rate).
+4.2  Hyperparameter setup
+The trials are performed utilizing an in-house version of the GEP (implemented in 
+Julia [67]), with a parameter configuration derived from previous suggestions [28] 
+and outlined in Table 2. It is worth noting that both the solution quality and the 
+convergence time are highly sensitive to these hyperparameter settings, which ide-
+ally are tailored to each problem’s specific complexity. In our research, the primary 
+objective is to examine the effects of the consideration of physical dimensions rather 
+than to surpass the performance of existing algorithms.
+The fitness measurement of a candidate solution to drive the exploration is given 
+by mean squared error (MSE) with an adaptable regularization term:
+(4)
+R2(Y, X, ̂f) = 1 −
+∑n
+i=1(yi −̂f(xi))2
+∑n
+i=1(yi −̄y)2
+.
+(5)
+Complexity(G) ∶= ‖{휁∈G ∶휁∈T ∪F}‖
+(6)
+f −̂fΨ =
+⎧
+⎪
+⎨
+⎪⎩
+True, f −̂f = 0 ∨f −̂f = a, where a ∈ℝis constant,
+True, f∕̂f = 1 ∨f∕̂f = a, where a ∈ℝis constant,
+False, otherwise.
+(7)
+̂L(Y, X, ̂f) = 1
+n
+n
+∑
+i=1
+(yi −̂f(xi))2 + 𝜆⋅d𝜙.
+	
+Genetic Programming and Evolvable Machines (2025) 26:12
+12 
+Page 16 of 31
+Since the comparison also includes the widely applied approach of discarding or 
+penalizing the fitness value, the error function is adapted using the following 
+regularization:
+The first line of the equation (8) evaluates an L2-norm between the resulting dimen-
+sion evaluating ̂f and the dimension of the target values Y . The choice of the 휆 val-
+ues, taken from the set {0, 0.1, 1, 10} , is intended to study the effect of the search 
+direction. A value of 0 for 휆 represents the baseline method. The intermediate values 
+are likely to influence the metric in smaller error ranges, while the higher values 
+could dominate even in more extensive error regimes (when ̂L ≈103 ). The second 
+line is applied when the evaluation is invalid due to a mismatch of the utilized alge-
+braic operations and the dimensions similar to Fig. 3.
+(8)
+d𝜙(Y, X, ̂f) =
+ ‖𝜙Y −𝜙̂f(X)‖2, homogeneity violated,
+∞,
+otherwise.
+Table 2   Parameterization of the Evolutionary Method
+The first column delineates the parameter name, the second column yields the corresponding value, and 
+the third column provides additional context
+Parameter
+Value
+Comment
+Population size
+500 / 1000
+Maximum number of
+(GEP_Test / SRBench)
+candidate solutions
+Generations
+1000 / 1500
+Maximum number of
+(GEP_Test / SRBench)
+iterations
+Head length
+8
+Maximum positions
+non-terminals in a gene
+Number of genes
+3
+Number of sub-expressions
+Tournament size
+3
+Number of contenders in the
+tournament
+Mating proportion
+0.5
+Fraction of the population for
+for recreation
+Mutation probability
+0.2
+Chance of random gene
+modification
+Inversion probability
+0.1
+Probability of sequence
+reversal (classic GEP operator)
+One-point crossover
+0.5
+Chance of single-point
+probability
+genetic exchange
+Two-point crossover
+0.4
+Chance of two-point
+probability
+genetic exchange
+Non-terminal set ( F)
+{+, −, ∗, ∕, log, exp, sin(),
+Available mathematical
+cos(), ()2,
+√
+()}
+operators
+Terminal set ( T )
+x1, ..., xn
+Available input features
+Coefficient-Optimizer
+Conjugated gradient
+Method for constant
+optimization
+Genetic Programming and Evolvable Machines (2025) 26:12	
+Page 17 of 31 
+12
+4.3  Evaluation
+Before comparing the proposed approach with existing methods in the literature, we 
+first examine the capabilities of our introduced technique with respect to the stand-
+ard GEP and the different quantities of the regularization.
+4.3.1  Comparative analysis of GEP
+Analyzing the R2-scores calculated from the test dataset across the conducted test 
+trials and further separating them into their distinct categories (Fig. 4), we observe 
+that candidate solutions employing fitness regularization underperform compared to 
+both the standard method ( L ) and the proposed method ( sbp(d휙) ). Contrary to the 
+expectation based on the difficulty level, this strategy ( 휆∈{0.1, 1, 10} ) reveals its 
+highest dispersion for the category labeled as ‘medium’ (orange bar), particularly 
+for 휆= 10 . Within the outlined test scenario for 훾= 0 , the median for the mentioned 
+category shifts from 0.87 to 0.74, up to 22% lower than the standard GEP. The per-
+formance further deteriorates when 𝛾> 0 is inferred onto the target value, also con-
+siderably affecting the ‘easy’ samples while only slightly degrading the ‘hard’ ones, 
+on average from 1.0 to 0.86 and 0.88 to 0.78, respectively.
+This phenomenon relates to the magnitude of the regression error in combination 
+with the violation that occurred. Since the ‘easy’ samples often consist of only two 
+to three features, the chance to achieve dimensional homogeneity is relatively high, 
+even without correcting them, making them less likely to be dominated by loss regu-
+larization. The ‘hard’ samples, on the other hand, face a high probability of violating 
+that property. Still, due to their complex nature and the difficulty of exploring them, 
+the regression loss exceeds the magnitude of the violation penalty, leading to a neg-
+ligible influence. In contrast, most of the ‘medium’ samples also yield a consider-
+able degree of freedom. Yet, the likelihood is higher that the approximation shows a 
+loss where the magnitude is close to the regularization, indicating a high efficiency 
+of the search algorithm. By following this trend, we can anticipate that further incre-
+menting ( 휆→∞ ), which emulates the discarding of a candidate solution akin to 
+[13], mitigates that success according to that score. This results in an extension of 
+the exploration time to achieve a similar result to the standard approach. This obser-
+vation aligns with the literature, where regularization increases training efforts.
+Comparing the proposed technique, which aims to ensure dimensional homo-
+geneity, to the standard method, the median of the score not only is increased for 
+the varying difficulty (easy, medium, hard) cases but also outperforms the stand-
+ard procedure on the three depicted noise levels. This is reflected in a decrease of 
+the dispersion, a shift of the median towards a higher R2-score, and a mitigation of 
+the negative influence of the noise. Notably, for the most challenging samples (blue 
+bar), our novel approach improves the performance by 4.24% , 4.87% , and 13.45% for 
+훾∈{0, 0.01, 0.1} , respectively.
+Model complexity, particularly size, serves as an additional criterion for assess-
+ing solution quality in symbolic regression. Beyond accuracy comparisons with 
+ground-truth solutions, complementary studies like [13, 14, 48] indicate that the size 
+of the model relates to the robustness. Larger models are more prone to overfitting 
+	
+Genetic Programming and Evolvable Machines (2025) 26:12
+12 
+Page 18 of 31
+the given dataset, are less reliable when extrapolating beyond the range of the train-
+ing data, and are more difficult to interpret. Here, Fig. 5 offers insight into the com-
+plexity of the explored models achieving the scores mentioned before. The com-
+parison accounts for the variation of the chosen penalty and the increasing noise 
+level. As expected, independent of the adaptation, the pattern of the median com-
+plexity shows coherence with the difficulty level, marking the lowest scores for the 
+‘easy’ ones and higher values for the ‘hard’ examples. Introducing noise ( 훾= 0.1 ) 
+induces subtle shifts in the respective medians towards more complex functional 
+representations when only relying on the data as a source of information. This effect 
+Fig. 4   Boxplot, R2-score comparison of the best-explored candidate solutions (y-axis) between the pro-
+posed (SBP) and standard method GEP with varying fitness regularization ( 휆∈{0.1, 1, 10} ) (x-axis) 
+across increasing levels of noise 훾∈{0, 0.01, 0.1} . The individual colors for each category signify the 
+separation into a degree of difficulty (green-/), ‘medium’ (orange-..), and ‘hard’ (blue-x). Here, a score of 
+one outlines a perfect match (Color figure online)
+Fig. 5   Comparison of the complexity of the expression for the final generation using the specified func-
+tion from the Symbolics.jl library [65] (y-axis). Here, the expression complexity is further outlined for 
+different levels of added noise ( 훾∈{0, 0.01, 0.1} ), the varying regularization ( 휆∈{0.1, 1, 10} ), and the 
+introduced method. The individual colors for each category signify the separation into a degree of dif-
+ficulty: ‘easy’ (green-/), ‘medium’ (orange-..), and ‘hard’ (blue-x). A smaller number indicates a less 
+complex expression (Color figure online)
+Genetic Programming and Evolvable Machines (2025) 26:12	
+Page 19 of 31 
+12
+is particularly noticeable when employing the standard method for ’easy’ equations, 
+yielding complexity ranges of 14.0 −18.0 . In contrast, methods utilizing loss penal-
+ties or dimensional correction encounter only slight changes of 8% or remain stable 
+at seven.
+Regularization positively influences the complexity of the candidate solution by 
+comparing the achieved scores between the different techniques, which gets even 
+more significant when dimensional consistency dominates the search. Relating this 
+to the results from Fig. 4, we can emphasize that this loss in complexity negatively 
+affects the predictive capabilities. Contrary to using the backpropagation to enforce 
+homogeneity, it demonstrates lower complexities, here up to 45% smaller than the 
+standard method and up 22% compared to the regularization. Moreover, the pro-
+posed technique exhibits better robustness in the presence of noise. The enhanced 
+stability can be explained by the fact that noise primarily affects the data, while 
+the underlying physical relationship of the feature, expressed through dimensional 
+homogeneity, remains intact.
+Statistical Significance
+To further investigate the influence of the changes applied on the GEP across 
+various noise levels ( 훾∈{0, 0.01, 0.1} ), we conducted a statistical analysis for the 
+previously evaluated criteria ( R2-score and expression complexity). The Friedmann 
+test, performed with a pre-defined significance level 훼 of 0.05, as suggested by lit-
+erature [68], rejected the null hypothesis, indicating statistically significant differ-
+ences between the methods. Following the global result, we proceed with pairwise 
+comparisons. Similar to [20], we employed the Wilcoxon signed-rank test pairwise 
+between the approaches (method1, method2), using the Bonferroni correction [69]. 
+The global significance level 훼= 0.05 is adjusted by dividing it by the number of 
+tests (10). Here, Fig. 6 illustrates heatmaps displaying the statistical comparisons, 
+with the first row signifying the achieved R2-score and the second row showing the 
+results on the complexity of the approximated equations. As in the global test, the 
+null hypothesis posits that method1 and method2 demonstrate equivalent perfor-
+mance, leading to rejection when the p-value is smaller than 훼 . Applying varying 
+penalty terms on the loss function for violating the homogeneity reveals statistical 
+significance p < 𝛼 compared to the standard procedure and the proposed method for 
+all tested scenarios. When considered alongside the improvements for the R2-score 
+displayed in Fig. 4, the findings demonstrate that the sbp approach provides con-
+sistent performance enhancements. Examining the expression complexity at 훾= 0 , 
+regularization with the highest penalty term ( 10d휙 ) exhibits significantly different 
+behavior from the standard method, while implementations with lower penalties 
+( 1d휙 and 0.1d휙 ) yield results comparable to the standard approach. As target noise 
+increases, the complexity diverges more. Notably, analogous to the R2-score analy-
+sis, the sbp method demonstrates statistically significant differences from the com-
+parative method across all noise levels.
+4.3.2  SRBench comparision
+Figure 7 summarizes the performance of the GEP and the proposed extension (out-
+lined as ‘SBP-GEP’) against the listed methods within the SRBench, and the results 
+	
+Genetic Programming and Evolvable Machines (2025) 26:12
+12 
+Page 20 of 31
+published by Tenachi et al. [46]. Moreover, we included a method that utilizes the 
+technique of discarding invalid candidate solutions (‘GEP-Discard’). Here, the rank-
+ing (y-axis) is elucidated by the symbolic solution rate (Eqn. 6) in descending order. 
+It further outlines the statistics according to the achieved R2 when employing the 
+candidate solutions on the test set and the simplified complexity. Regarding the sym-
+bolic solution rate, it is noteworthy that the standard GEP implementation already 
+outperforms the other approaches. The performance significantly deteriorates when 
+employing a discarding approach (‘GEP-Discard’), with a solution rate decreasing 
+by 89% and the R2 score dropping by 87%. This degradation can be attributed to two 
+main factors: (1) the absence of valid individuals in the initial population and (2) the 
+limited number of valid candidate solutions during optimization. For case (1), the 
+optimization stagnated with all individuals showing inf fitness, while case (2) suf-
+fered from a low diversity within the population that prevented a wide exploration.
+When focusing specifically on the different evolutionary methods, this translates 
+to a rate that, on average, surpasses the AFP_FE by 45% , gplearn by 81% , the GP-
+GOMEA approximately more than two times, and the SBP-GP more than eight 
+Fig. 6   Heatmap outlining the pair-wise comparison according to the statistical significance over the dif-
+ferent levels of target noise ( 훾∈{0, 0.01, 0.1} ) for the R2-score (plots first row) and the complexity of 
+the expression (plots second row). Similar to [20], the Wilcoxon signed-rank test was employed with 
+Bonferroni correction for multiple comparisons. The color indicates statistical significance, whereas grey 
+denotes no significant difference between methods (i.e., method1 and method2 exhibit statistically equiv-
+alent performance)
+Genetic Programming and Evolvable Machines (2025) 26:12	
+Page 21 of 31 
+12
+times. Akin to gplearn, the chosen base approach for our extension (GEP) demon-
+strates a low dispersion under inferring noise (from 훾= 0 to 훾= 0.1 ), where the 
+solution rate faces a drop of 8.59% (from 30.84 - 28.19), compared to AFP_FE with 
+50% or GP-GOMEA with 93%.
+Using the information on dimensional homogeneity, we can further improve 
+the average performance of the GEP by 33% , from 30.3 to 44.27. Referring to the 
+other methods, only the PhySO approach, also incorporating the physical dimen-
+sions, demonstrates a higher solution rate (up to 38% ). Apart from the fact that this 
+approach shows a higher solution rate when measuring the R2-test-score, the pro-
+posed method performs slightly better in this category. When focusing on the sim-
+plified complexity, the equations explored by the SBP-GEP range approximately at 
+the same level.
+5  Conclusion & future work
+This study proposed a methodology for incorporating constraints through seman-
+tic backpropagation into GEP. The example explored here is ensuring dimensional 
+homogeneity. We adapted and included a vector representation for assigning prop-
+erties to our input features, allowing the application of algebraic operations and 
+introducing a distance metric. To determine the effectiveness of our method and the 
+quality of the resultant solutions, a series of tests on ten different trials using the 
+Feynman data set was conducted. We first compared the methodology against the 
+Fig. 7   Pairplot comparing the performance of various methods listed in SRBench [20] and recently pub-
+lished [46] utilizing the Feynman dataset with different levels of target noise ( 훾∈{0, 0.001, 0.01, 0.1} ). 
+Criteria include symbolic solution rate, the R2-test score, and the simplified complexity. SBP-GEP∗ 
+denotes the GEP method utilizing semantic backpropagation to constrain solution with dimensional 
+homogeneity, GEP∗ represents our basic implementation of Ferreira’s [28] approach, and GEP-Discard∗ 
+signifies a naive approach of discarding invalid candidates
+	
+Genetic Programming and Evolvable Machines (2025) 26:12
+12 
+Page 22 of 31
+most common strategy (regularization) and further against the methods listed in the 
+SRBench.
+The results clearly outline the better performance compared to the regularization 
+method, leading to a better score and more coherent candidate solutions regarding 
+their functional complexity. Furthermore, results from the SRBench emphasize that 
+the developed method and the implemented standard can outperform other existing 
+approaches from the literature.
+Enhancing the GEP by introducing a dimension-aware semantic backpropagation 
+mechanism enables the algorithm to systematically propagate information through 
+the expression tree, facilitating targeted modifications that guide dimensional homo-
+geneity. Therefore, this evolutionary method now generates approximations aligning 
+with the physical dimensions, bridging the gap between data-driven exploration and 
+physics-informed modeling.
+Further work would be considered to improve the algorithm further. A criti-
+cal aspect of the methodology is the existence of appropriate solutions stored in a 
+library. Instead of random tree permutations, grammar-guided approaches [70] or 
+language model-based approaches [71] could be applied. Furthermore, the operator 
+can be extended and reformulated to satisfy further relations or symmetries of fea-
+ture compositions.
+Appendix A basics of physical dimension
+The following section presents a comprehensive overview of the International Sys-
+tem of Units (SI).
+A.1 Base units
+The system comprises seven units (or physical dimensions) constituting a founda-
+tion for physical measurement and calculations (Table 3 [57]):
+Under applying certain mathematical functions, the rules as listed in Table 4 are 
+utilized:
+Table 3   Base dimensions and 
+corresponding SI units
+Physical quantity
+Dimension
+Unit name
+Symbol
+Mass
+[M]
+kilogram
+kg
+Length
+[L]
+meter
+m
+Time
+[T]
+second
+s
+Temperature
+[Θ]
+kelvin
+K
+Amount of substance
+[N]
+mole
+mol
+Electric current
+[I]
+ampere
+A
+Luminous intensity
+[J]
+candela
+cd
+Genetic Programming and Evolvable Machines (2025) 26:12	
+Page 23 of 31 
+12
+A.2 Derived units
+By employing these SI units and their corresponding mathematical operations, fur-
+ther units can be established [72]. Table 5 highlights frequently encountered dimen-
+sion compositions:
+Appendix B entities of gene expression programming
+The subsequent part introduces the key entities utilized within the GEP, which are moti-
+vated by leveraging advantages from the Genetic Algorithm (GA) [73] and the Genetic 
+Programming (GP) [7]. While the first mentioned supports an efficient application of 
+the genetic operators, the second one finds its strength in describing complex expres-
+sion trees [28]. Therefore, this approach distinguishes between the genotype (genome) 
+and the phenotype (expression tree).
+Table 4   Rules for dimensional analysis operations
+Operation
+Rule
+Example
+Addition/subtraction
+Same dimensions only
+[M] + [M] = [M]
+Multiplication
+Dimensions multiply
+[M] ⋅[LT−2] = [MLT−2]
+Division
+Dimensions divide
+[MLT−2]∕[L2] = [ML−1T−2]
+Powers
+Exponents apply to all factors
+[ML]2 = [M2L2]
+Square root
+Halves all exponents
+√
+[M2L2] = [ML]
+Table 5   Common encountered quantities: units/ dimensions
+Physical quantity
+Dimension
+Unit name
+Symbol
+SI base units
+Force
+[MLT−2]
+newton
+N
+kg⋅m⋅s−2
+Energy
+[ML2T−2]
+joule
+J
+kg⋅m2⋅s−2
+Power
+[ML2T−3]
+watt
+W
+kg⋅m2⋅s−3
+Pressure
+[ML−1T−2]
+pascal
+Pa
+kg⋅m−1⋅s−2
+Velocity
+[LT−1]
+meter per second
+m/s
+m⋅s−1
+Acceleration
+[LT−2]
+meter per second squared
+m/s2
+m⋅s−2
+Density
+[ML−3]
+kilogram per cubic meter
+kg/m3
+kg⋅m−3
+Electric charge
+[IT]
+coulomb
+C
+A⋅s
+Electric potential
+[ML2T−3I−1]
+volt
+V
+kg⋅m2⋅s−3⋅A−1
+Resistance
+[ML2T−3I−2]
+ohm
+Ω
+kg⋅m2⋅s−3⋅A−2
+Magnetic flux
+[ML2T−2I−1]
+weber
+Wb
+kg⋅m2⋅s−2⋅A−1
+	
+Genetic Programming and Evolvable Machines (2025) 26:12
+12 
+Page 24 of 31
+B.1 Genotype
+Akin to GA, each candidate solution within GEP is encoded as a linear string of fixed 
+length but employing arbitrary symbols rather than a binary symbol set. This linear 
+representation, the genome, can be further separated into genes, each consisting of a 
+head and a tail section. Sequence B.1 illustrates a typical gene structure:
+The gene structure comprises two distinct regions:
+•	 Head [positions 0-5]: Contains both terminal and non-terminal symbols
+•	 Tail [positions 6-12]: Contains exclusively terminal symbols
+To ensure a valid tree construction during decoding, the tail length must satisfy 
+the relationship: tail = head + 1.
+B.2 Phenotype
+The decoding process constructs the expression tree by traversing the sequence 
+B.1 from left to right until all leaf nodes are populated with terminal symbols. 
+Consequently, not all symbols in the gene sequence are necessarily incorporated 
+into the final expression tree. For the example given B2, the decoding terminates 
+at position seven, with the positions [0-7] forming the Karva expression. The 
+unused symbols (Equation B2 I) remain in the genome, serving as material in 
+case genetic operators introduce additional non-terminal symbols into the head 
+region [0-5].
+(B.1)
+0
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10 11
+12
+√
+() ∗+ a b −c d a b c d d
+Fig. 8   Expression tree built 
+up in pre-order presents the 
+phenotype for the sequence in 
+Eqn. B2
+Genetic Programming and Evolvable Machines (2025) 26:12	
+Page 25 of 31 
+12
+Based on the findings in [74], the construction is performed in pre-order 
+instead of the initially utilized level-order method, resulting in an expression tree 
+illustrated in Fig. 8:
+Appendix C semantic backpropagation
+The subsequent contains supplementary material outlining technical details 
+according to the proposed method.
+C.1 Backward rules
+Akin to the training of neural networks, the backward pass is employed in many iter-
+ations to adjust the elements of the computational graph [63]. We must define opera-
+tors propagating information back to emulate this for the introduced method. Table 1 
+indicates that for operators like ‘ + ’ or ‘−’, this is straightforward because these do 
+not transform intermediate states of 휙 . In contrast, the multiplication and division 
+operation has a significant impact. Therefore, their rules consist of defined algo-
+rithmic steps that consider various cases to determine which fraction of the target 
+dimension should be further propagated to the corresponding underlying sub-tree.
+•	 Backward rule multiplication depicted in algorithm 2: 
+Algorithm 2   Perform Multiplication Rule
+•	 Backward rule division outlined in algorithm 3: 
+	
+Genetic Programming and Evolvable Machines (2025) 26:12
+12 
+Page 26 of 31
+Algorithm 3   Perform Division Rule
+C.2 Function library
+Applying a search operator based on semantic backpropagation as proposed in [21] 
+requires a library to store the desired candidate solution. This library can be initial-
+ized in advance or filled up during runtime. Referring to a problem from the domain 
+of symbolic regression, where we can describe such stored representations as trees, 
+the question of the number of stored subsolutions, the corresponding memory over-
+head, the consistency, and the acceptable amount of time for fetching these interme-
+diate states arises: 
+1.	 Memory Overhead: The overhead of the memory once depends on the total num-
+ber of trees and the internal tree representation. In our GEP implementation, we 
+have chosen a more data-oriented design. Instead of focusing on code readability 
+or object abstraction, the gene information is stored as an integer representation 
+in an array (max alignment eight bytes per entry), whereby the size is restricted 
+by the head length (hl) (hyperparameter 2). Constructing the library is an iterative 
+process, inserting new non-terminals and complementing them with terminals or 
+the sub-trees created. Leveraging this process, an upper limit can be estimated by 
+conducting the theoretical analysis of search space scaling outlined by Jiang et al. 
+[31]. Given the terminals as m and the non-terminals as o, the size of the search 
+space with l internal nodes scales with: 
+ Based on that, the upper limit can be estimated: 
+(C.3)
+O
+(
+(4(m + 1)o)
+l−1
+2
+)
+.
+Genetic Programming and Evolvable Machines (2025) 26:12	
+Page 27 of 31 
+12
+ where 105 limits the amount of newly generated candidates according to prac-
+tical reasons. Assuming m = 7 as the average inputs, hl = 8 and o = 9 lead to 
+approximately 3.9 ∗105 . Moreover, the array of length hl and the mentioned 
+alignment (8 Byte per position using Int64) yields a library of around 25Mb 
+memory. Which can be further optimized by considering UInt32 or UInt8.
+2.	 Overhead Computational Time: Applying a correction mechanism to a large 
+proportion of the population raises further questions about the effect of the runt-
+ime, including the time for the library creation and execution. The overhead 
+was quantified by monitoring the execution throughout the experimental process. 
+Figure 9 (right-panel) provides an indication of the required time, including the 
+different noise levels multiplied by the threads utilized. The results demonstrate 
+while the proposed method offers superior performance compared to the standard 
+approach, it extends the execution by approximately two to 2.5 times.
+3.	 Consistency: Library construction adheres to predefined rules to avoid 
+homogeneity violations (ref. Eqn. 8), preventing arithmetic issues or the 
+occurrence of redundant nested functions like ( exp(log(cos(...))) ). Since these 
+entries are utilized to accomplish a beneficial exploration, we expect them to 
+be appropriate for the given task. To test this hypothesis, we conduct the same 
+test setup as in 4 and compare the R2 (Eqn. 4) as well the solution rate (Eqn. 
+6). In detail, we employ all entries that match the target physical dimension in 
+combination with coefficient optimization. The result presented in Fig. 9 reveals 
+(C.4)
+|Lib(o, m, hl)| =
+hl
+∑
+i
+(
+min(105, (4(m + 1)o)
+hl−1
+2 )
+)
+Fig. 9   Pairplot comparing the performance of various methods listed in SRBench [20] and recently pub-
+lished [46] utilizing the Feynman dataset on different levels of target noise ( 훾∈{0, 0.001, 0.01, 0.1} ). 
+Criteria include the symbolic solution rate, the R2-test-score, and the execution time. The latter was mul-
+tiplied by the threads employed. SBP-GEP∗ denotes the GEP method utilizing semantic backpropagation 
+to ensure dimensional homogeneity, SBP_Lib∗ the dimension-based library, while GEP∗ represents our 
+basic implementation of Ferreira’s [28] approach
+	
+Genetic Programming and Evolvable Machines (2025) 26:12
+12 
+Page 28 of 31
+that the entries outer show similar performance to the gplearn. Relating this to the 
+amount of complexity that can show up and the number of equations within the 
+‘easy’ set implies that the content can at least discover approximately 50% from 
+the mentioned subset. On the contrary, the R2 is dominated by the low accuracy 
+of the candidate solutions for ‘medium’ and ‘hard’ cases.
+Acknowledgements  This research was supported by The University of Melbourne’s Research Comput-
+ing Services and the Petascale Campus Initiative. The work was supported by a Melbourne Research 
+Scholarship provided by the University of Melbourne.
+Funding  Open Access funding enabled and organized by CAUL and its Member Institutions.
+ Code availability  Code and experimental setup available: GeneE​xpres​sionP​rogra​mming.​jl
+Declarations 
+Conflict of interest  The authors declare no conflict of interest.
+Open Access  This article is licensed under a Creative Commons Attribution 4.0 International License, 
+which permits use, sharing, adaptation, distribution and reproduction in any medium or format, as long 
+as you give appropriate credit to the original author(s) and the source, provide a link to the Creative Com-
+mons licence, and indicate if changes were made. The images or other third party material in this article 
+are included in the article’s Creative Commons licence, unless indicated otherwise in a credit line to the 
+material. If material is not included in the article’s Creative Commons licence and your intended use is not 
+permitted by statutory regulation or exceeds the permitted use, you will need to obtain permission directly 
+from the copyright holder. To view a copy of this licence, visit http://creativecommons.org/licenses/by/4.0/.
+References
+	 1.	 S.L. Brunton, J.L. Proctor, N.J. Kutz, Discovering governing equations from data by sparse identifi-
+cation of nonlinear dynamical systems. Proc. Natl. Acad. Sci. U.S.A. 113(15), 3932–3937 (2016)
+	 2.	 J. Li, X. Du, J.R.R.A. Martins, Machine learning in aerodynamic shape optimization. Prog. Aerosp. 
+Sci. 134, 100849 (2022)
+	 3.	 J. Vamathevan, D. Clark, P. Czodrowski, I. Dunham, E. Ferran, G. Lee, B. Li, A. Madabhushi, P. 
+Shah, M. Spitzer, S. Zhao, Applications of machine learning in drug discovery and development. 
+Nat. Rev. Drug Discovery 18(6), 463–477 (2019)
+	 4.	 N. Makke, S. Chawla, Interpretable scientific discovery with symbolic regression: a review. Artif. 
+Intell. Rev. 57(1), 2 (2024)
+	 5.	 M. Raissi, P. Perdikaris, G.E. Karniadakis, Physics-informed neural networks: a deep learning 
+framework for solving forward and inverse problems involving nonlinear partial differential equa-
+tions. J. Comput. Phys. 378, 686–707 (2019)
+	 6.	 S. Greydanus, M. Dzamba, J. Yosinski. Hamiltonian neural networks. In: Proceedings of the 33rd 
+International Conference on Neural Information Processing Systems. Curran Associates Inc., Red 
+Hook, NY, USA (2019)
+	 7.	 J.R. Koza, Genetic Programming: On the Programming of Computers by Means of Natural Selec-
+tion (A Bradford book. Bradford, Cambridge, Massachusetts, 1992)
+	 8.	 H. Zhang, A. Zhou, Rl-gep: Symbolic regression via gene expression programming and reinforce-
+ment learning. In: 2021 International Joint Conference on Neural Networks (IJCNN), pp. 1–8 (2021)
+	 9.	 C.Z. Janikow, A methodology for processing problem constraints in genetic programming. Comput. 
+Math. Appl. 32(8), 97–113 (1996)
+	10.	 D.J. Montana, Strongly typed genetic programming. Evol. Comput. 3(2), 199–230 (1995)
+Genetic Programming and Evolvable Machines (2025) 26:12	
+Page 29 of 31 
+12
+	11.	 D. Sobania, On the generalizability of programs synthesized by grammar-guided genetic program-
+ming. In: Genetic Programming: 24th European Conference, EuroGP 2021, Held as Part of EvoStar 
+2021, Virtual Event, April 7–9, 2021, Proceedings 24, pp. 130–145 (2021). Springer
+	12.	 P. Ramos Criado, D. Barrios Rolanía, D. Manrique, E. Serrano, Grammatically uniform population 
+initialization for grammar-guided genetic programming. Soft. Comput. 24(15), 11265–11282 (2020)
+	13.	 A. Bleh, G. Geiser, Finding transition models using dimensional analysis gene expression program-
+ming. In: AIAA SciTech 2024 Forum, p. 1573 (2024)
+	14.	 A. Grundner, T. Beucler, P. Gentine, V. Eyring, Data-Driven Equation Discovery of a Cloud Cover 
+Parameterization. e2023MS003763 2023MS003763 (2024)
+	15.	 J. Ni, P. Rockett, Tikhonov regularization as a complexity measure in multiobjective genetic pro-
+gramming. IEEE Trans. Evol. Comput. 19, 157–166 (2015)
+	16.	 D.J. Montana, Strongly Typed Genetic Programming. Evol. Comput. 3(2), 199–230 (1995)
+	17.	 M. O’Neill, C. Ryan, Grammatical evolution. IEEE Trans. Evol. Comput. 5(4), 349–358 (2001)
+	18.	 B. McKay, N. Hoài, P. Whigham, Y. Shan, M. O’Neill, Grammar-based genetic programming: a 
+survey. Genet. Program Evolvable Mach. 11, 365–396 (2010)
+	19.	 Ratle, A., Sebag, M.: Genetic programming and domain knowledge: Beyond the limitations of 
+grammar-guided machine discovery, pp. 211–220 (2007)
+	20.	 W. La Cava, B. Burlacu, M. Virgolin, M. Kommenda, P. Orzechowski, F.O. França, Y. Jin, J.H. 
+Moore, Contemporary symbolic regression methods and their relative performance. Adv. Neural. 
+Inf. Process. Syst. 2021(DB1), 1 (2021)
+	21.	 T.P. Pawlak, B. Wieloch, K. Krawiec, Semantic backpropagation for designing search operators in 
+genetic programming. IEEE Trans. Evol. Comput. 19(3), 326–340 (2015)
+	22.	 Virgolin, M., Pissis, S.P.: Symbolic regression is np-hard. Transactions on Machine Learning 
+Research
+	23.	 McKay, B., Willis, M.J., W. Barton, G.: Using a tree-structured genetic algorithm to perform sym-
+bolic regression, 487–492 (1995)
+	24.	 D.A. Augusto, H.J.C. Barbosa, Symbolic regression via genetic programming. In: Proceedings. 
+Vol.1. Sixth Brazilian Symposium on Neural Networks, pp. 173–178 (2000)
+	25.	 Cranmer, M.: Interpretable Machine Learning for Science with PySR and SymbolicRegression.jl 
+(2023)
+	26.	 T. Stephens, gplearn: Genetic Programming in Python, with a scikit-learn inspired API. Online; 
+accessed [06.2021] (2015). https://​github.​com/​trevo​rstep​hens/​gplea​rn
+	27.	 B. He, Q. Lu, Q. Yang, J. Luo, Z. Wang, Taylor genetic programming for symbolic regression. In: 
+Proceedings of the Genetic and Evolutionary Computation Conference. GECCO ’22, pp. 946–954. 
+ACM, New York, NY, USA (2022)
+	28.	 C. Ferreira, Gene Expression Programming: Mathematical Modeling by an Artificial Intelligence 
+Studies in Computational Intelligence. (Springer, Berlin, 2006)
+	29.	 M. Virgolin, T. Alderliesten, C. Witteveen, P.A.N. Bosman, Improving model-based genetic pro-
+gramming for symbolic regression of small expressions. Evol. Comput. 29(2), 211–237 (2021)
+	30.	 C. Kasten, J. Fahr, M. Klein, An Efficient Way of Introducing Gender Into Evolutionary Algorithms. 
+IEEE Trans. Evol. Comput. 27(4), 1005–1014 (2023)
+	31.	 N. Jiang, Y. Xue, Symbolic regression via control variable genetic programming. In: Machine 
+Learning and Knowledge Discovery in Databases: Research Track, pp. 178–195. Springer, Cham 
+(2023)
+	32.	 F. Baeta, J. Correia, T. Martins, P. Machado, TensorGP - Genetic Programming Engine in Tensor-
+Flow (Springer, Cham, 2021)
+	33.	 P.A. Kamienny, S. D’Ascoli, G. Lample, F. Charton, End-to-end Symbolic Regression with Trans-
+formers. Adv. Neural. Inf. Process. Syst. 35, 1–20 (2022)
+	34.	 S. Sahoo, C. Lampert, G. Martius, Learning equations for extrapolation and control. In: Proceed-
+ings of the 35th International Conference on Machine Learning. Proceedings of Machine Learning 
+Research, vol. 80, pp. 4442–4450. PMLR, Stockholm, Sweden (2018)
+	35.	 B.K. Petersen, M.L. Landajuela, T.N. Mundhenk, C.P. Santiago, S.K. Kim, J.T. Kim, Deep Sym-
+bolic Regression: Recovering Mathematical Expressions From Data Via Risk-Seeking Policy Gradi-
+ents. ICLR 2021 - 9th International Conference on Learning Representations (2021)
+	36.	 N.T. Mundhenk, C.P. Santiago, M. Landajuela, D.M. Faissol, R. Glatt, B.K. Petersen, Symbolic 
+Regression via Neural-Guided Genetic Programming Population Seeding. Advances in Neural 
+Information Processing Systems 30(NeurIPS), 24912–24923 (2021)
+	
+Genetic Programming and Evolvable Machines (2025) 26:12
+12 
+Page 30 of 31
+	37.	 M. Valipour, B. You, M. Panju, A. Ghodsi, SymbolicGPT: A Generative Transformer Model for 
+Symbolic Regression (2021) arXiv:​2106.​14131
+	38.	 Biggio, L., Bendinelli, T., Lucchi, A., Parascandolo, G.: A Seq2Seq approach to Symbolic Regres-
+sion (NeurIPS), 1–7 (2020)
+	39.	 L. Biggio, T. Bendinelli, A. Neitz, A. Lucchi, G. Parascandolo, Neural Symbolic Regression that 
+Scales. Proceedings of Machine Learning Research 139, 936–945 (2021)
+	40.	 M. Vastl, J. Kulhánek, J. Kubalík, E. Derner, R. Babuška, Symformer: End-to-end symbolic regres-
+sion using transformer-based architecture. IEEE Access 12, 37840–37849 (2024)
+	41.	 P.-A. Kamienny, G. Lample, S. Lamprier, M. Virgolin, Deep generative symbolic regression with 
+Monte-Carlo-Tree-Search. In: Krause, A., Brunskill, E., Cho, K., Engelhardt, B., Sabato, S., Scar-
+lett, J. (eds.) Proceedings of the 40th International Conference on Machine Learning. Proceedings of 
+Machine Learning Research, vol. 202, pp. 15655–15668. PMLR, Honolulu, Hawaii, USA (2023)
+	42.	 S.-M. Udrescu, M. Tegmark, Ai feynman: a physics-inspired method for symbolic regression. Sci. 
+Adv. 6(16), 2631 (2020)
+	43.	 Udrescu, S.M., Tan, A., Feng, J., Neto, O., Wu, T., Tegmark, M.: AI Feynman 2.0: Pareto-optimal 
+symbolic regression exploiting graph modularity. Advances in Neural Information Processing Sys-
+tems 2020-Decem(NeurIPS), 1–12 (2020)
+	44.	 J. Bakarji, J. Callaham, S.L. Brunton, J.N. Kutz, Dimensionally consistent learning with Bucking-
+ham Pi. Nat. Comput. Sci. 2(12), 834–844 (2022)
+	45.	 E. Buckingham, On physically similar systems; illustrations of the use of dimensional equations. 
+Phys. Rev. 4(4), 345 (1914)
+	46.	 W. Tenachi, R. Ibata, F.I. Diakogiannis, Deep symbolic regression for physics guided by units con-
+straints: toward the automated discovery of physical laws. Astrophys J. 959(2), 99 (2023)
+	47.	 K.T. Matchev, K. Matcheva, A. Roman, Analytical modeling of exoplanet transit spectroscopy with 
+dimensional analysis and symbolic regression. Astrophys J. 930(1), 33 (2022)
+	48.	 W. Ma, J. Zhang, K. Feng, H. Xing, D. Wen, Dimensional homogeneity constrained gene expression 
+programming for discovering governing equations. J. Fluid Mech. 985, 12 (2024)
+	49.	 R.S. Faradonbeh, A. Salimi, M. Monjezi, A. Ebrahimabadi, C. Moormann, Roadheader perfor-
+mance prediction using genetic programming (gp) and gene expression programming (gep) tech-
+niques. Environ. Earth Sci. 76(16), 584 (2017)
+	50.	 R.S. Faradonbeh, D.J. Armaghani, M. Monjezi, E.T. Mohamad, Genetic programming and gene 
+expression programming for flyrock assessment due to mine blasting. Int. J. Rock Mech. Min. Sci. 
+88, 254–264 (2016)
+	51.	 J. Zhong, L. Feng, Y.S. Ong, Gene expression programming: a survey. IEEE Comput. Intell. Mag. 
+12(3), 54–72 (2017)
+	52.	 R.P.R.P. Feynman, The Feynman Lectures on Physics vol. 3, p. 29. Addison-Wesley Pub. Co., Read-
+ing, Mass. (1963-1965). Vol. 2 has subtitle: The Electromagnetic Field; Vol. 3 has subtitle: Quan-
+tum Mechanics. Includes bibliographical references and indexes
+	53.	 P. Reiser, M. Neubert, A. Eberhard, L. Torresi, C. Zhou, C. Shao, H. Metni, C. Hoesel, H. Schop-
+mans, T. Sommer, P. Friederich, Graph neural networks for materials science and chemistry. Com-
+mun. Mater. 3(1), 93 (2022)
+	54.	 K. Jha, S. Saha, H. Singh, Prediction of protein-protein interaction using graph neural networks. Sci. 
+Rep. 12(1), 8360 (2022)
+	55.	 Q. Cappart, D. Chételat, E.B. Khalil, A. Lodi, C.J. Morris, P. Veličković, Combinatorial optimiza-
+tion and reasoning with graph neural networks. Proceedings of the Thirtieth International Joint Con-
+ference on Artificial Intelligence, 4348–4355 (2021)
+	56.	 Wang, J.: A survey on graph neural networks. EAI Endorsed Transactions on E-Learning 8 (2023)
+	57.	 Wiersma, D.S., Mana, G.: The fundamental constants of physics and the International System of 
+Units. vol. 32, pp. 655–663. Springer (2021)
+	58.	 ...P. Virtanen, R. Gommers, T.E. Oliphant, M. Haberland, T. Reddy, D. Cournapeau, E. Burovski, P. 
+Peterson, W. Weckesser, J. Bright, S.J. van der Walt, M. Brett, J. Wilson, K.J. Millman, N. Mayorov, 
+A.R.J. Nelson, E. Jones, R. Kern, E. Larson, C.J. Carey, İ Polat, Y. Feng, E.W. Moore, J. VanderP-
+las, D. Laxalde, J. Perktold, R. Cimrman, I. Henriksen, E.A. Quintero, C.R. Harris, A.M. Archibald, 
+A.H. Ribeiro, F. Pedregosa, P. van Mulbregt, SciPy 1.0 contributors: SciPy 1.0: fundamental algo-
+rithms for scientific computing in python. Nat. Methods 17, 261–272 (2020)
+	59.	 The OpenFOAM Foundation: OpenFOAM: The Open Source CFD Toolbox. Online (2024). https://​
+openf​oam.​org/
+	60.	 M. O’Neill, C. Ryan, Grammatical evolution. IEEE Trans. Evol. Comput. 5(4), 349–358 (2001)
+Genetic Programming and Evolvable Machines (2025) 26:12	
+Page 31 of 31 
+12
+	61.	 S. Sun, R. Ouyang, B. Zhang, T.Y. Zhang, Data-driven discovery of formulas by symbolic regres-
+sion. MRS Bull. 44(7), 559–564 (2019)
+	62.	 M. Szubert, A. Kodali, S. Ganguly, K. Das, J. Bongard, Semantic forward propagation for symbolic 
+regression 9921, 364–374 (2016)
+	63.	 L. Wang, J. Zhao, Algorithmic differentiation. In: Architecture of Advanced Numerical Analysis 
+Systems: Designing a Scientific Computing System using OCaml, pp. 49–75. Apress, Berkeley, CA 
+(2023)
+	64.	 P.T. Pawlak, B. Wieloch, K. Krawiec, Semantic backpropagation for designing search operators in 
+genetic programming. Trans. Evol. Comp 19(3), 326–340 (2015)
+	65.	 S. Gowda, Y. Ma, A. Cheli, M. Gwozdz, V.B. Shah, A. Edelman, C. Rackauckas, High-performance 
+symbolic-numerics via multiple dispatch. arXiv preprint arXiv:​2105.​03949 (2021)
+	66.	 Meurer, A., Smith, C.P., Paprocki, M., Čertík, O., Kirpichev, S.B., Rocklin, M., Kumar, A., Ivanov, 
+Moore, J.K., Singh, S., Rathnayake, T., Vig, S., Granger, B.E., Muller, R.P., Bonazzi, F., Gupta, H., 
+Vats, S., Johansson, F., Pedregosa, F., Curry, M.J., Terrel, A.R., Roučka, Saboo, A., Fernando, I., 
+Kulal, S., Cimrman, R., Scopatz, A.: Sympy: symbolic computing in python. PeerJ Computer Sci-
+ence 3, 103 (2017)
+	67.	 J. Bezanson, S. Karpinski, V.B. Shah, A. Edelman, Julia: A fast dynamic language for technical 
+computing. arXiv preprint arXiv:​1209.​5145 (2012)
+	68.	 R.M. Craparo, Significance level, in Encyclopedia of Measurement and Statistics, vol. 3, ed. by N.J. 
+Salkind (SAGE Publications, Thousand Oaks, 2007), pp.889–891
+	69.	 J. Demšar, Statistical comparisons of classifiers over multiple data sets. J. Mach. Learn. Res. 7, 1–30 
+(2006)
+	70.	 Crochepierre, L., Boudjeloud-Assala, L., Barbesant, V.: A Reinforcement Learning Approach to 
+Domain-Knowledge Inclusion Using Grammar Guided Symbolic Regression (2022)
+	71.	 M. Reissmann, Y. Fang, S.H. Ooi, R.D. Sandberg, Accelerating evolutionary exploration through 
+language model-based transfer learning. arXiv preprint arXiv:​2406.​05166 (2024)
+	72.	 Taylor, B.N.: Guide for the use of the International System of Units (SI). NIST Special Publication 
+811, National Institute of Standards and Technology, Gaithersburg, MD (1995)
+	73.	 J.H. Holland, Genetic Algorithms. Sci. Am. 267(1), 66–73 (1992)
+	74.	 Li, X., Zhou, C., Xiao, W., Nelson, P.C.: Prefix gene expression programming. (2005)
+Publisher’s Note  Springer Nature remains neutral with regard to jurisdictional claims in published maps 
+and institutional affiliations.
+Authors and Affiliations
+Maximilian Reissmann1 · Yuan Fang1 · Andrew S. H. Ooi1 · Richard D. Sandberg1
+ *	 Maximilian Reissmann 
+	
+reissmannm@student.unimelb.edu.au
+	
+Yuan Fang 
+	
+yuanfang1@student.unimelb.edu.au
+	
+Andrew S. H. Ooi 
+	
+a.ooi@unimelb.edu.au
+	
+Richard D. Sandberg 
+	
+richard.sandberg@unimelb.edu.au
+1	
+Department of Mechanical Engineering, University of Melbourne, Grattan Street, Melbourne, 
+VIC 3010, Australia
